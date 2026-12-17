@@ -49,6 +49,10 @@ If these are unset, Actions still builds an **unsigned** NSIS installer.
 
 Signing needs the three certificate/keychain secrets. Notarization needs either the API key trio **or** Apple ID trio. Without them, Actions builds an unsigned DMG with Hindara Labs metadata only.
 
+**Do not put a Windows `.pfx` into `APPLE_CERTIFICATE`.** That secret must be a base64 **Apple Developer ID** `.p12` from a paid Apple Developer account. Invalid Apple secrets are ignored and the macOS job builds **unsigned** (it should not fail the workflow).
+
+If macOS Actions previously failed with `SecKeychainItemImport: Unable to decode`, delete these repo secrets (or replace with a real Apple `.p12`): `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `KEYCHAIN_PASSWORD`.
+
 **Never commit** `.pfx`, `.p12`, `.p8`, `.cer`, private keys, or passwords. Local material belongs under `desktop/signing-local/` (gitignored).
 
 ---

@@ -1,7 +1,8 @@
 name: Desktop macOS Installer
 
 # Builds TidyFlow macOS DMG (universal Apple Silicon + Intel when possible).
-# Apple Developer ID signing + notarization run only when secrets are present.
+# Apple Developer ID signing + notarization run only when a valid .p12 imports.
+# Invalid/missing APPLE_* secrets → unsigned build (does not fail the job).
 # See SIGNING.md.
 
 on:
@@ -40,33 +41,51 @@ jobs:
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
+          set +e
+          echo "signed=false" >> "$GITHUB_OUTPUT"
+
           if [ -z "${APPLE_CERTIFICATE:-}" ]; then
-            echo "No APPLE_CERTIFICATE secret; building without Developer ID signing."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No APPLE_CERTIFICATE secret; building unsigned (Hindara Labs metadata only)."
             exit 0
           fi
           if [ -z "${APPLE_CERTIFICATE_PASSWORD:-}" ] || [ -z "${KEYCHAIN_PASSWORD:-}" ]; then
-            echo "::error::APPLE_CERTIFICATE is set but APPLE_CERTIFICATE_PASSWORD or KEYCHAIN_PASSWORD is missing."
-            exit 1
+            echo "::warning::APPLE_CERTIFICATE is set but password/keychain secrets are incomplete. Building unsigned. Remove invalid Apple secrets or add a real Developer ID .p12."
+            exit 0
           fi
 
           CERT_PATH="${RUNNER_TEMP}/tidyflow-apple.p12"
-          echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH"
+          if ! echo "$APPLE_CERTIFICATE" | base64 --decode > "$CERT_PATH" 2>/dev/null; then
+            echo "::warning::APPLE_CERTIFICATE is not valid base64. Building unsigned. Do not paste a Windows .pfx into Apple secrets."
+            rm -f "$CERT_PATH"
+            exit 0
+          fi
+
+          CERT_SIZE=$(wc -c < "$CERT_PATH" | tr -d ' ')
+          if [ "${CERT_SIZE:-0}" -lt 100 ]; then
+            echo "::warning::APPLE_CERTIFICATE decoded to ${CERT_SIZE} bytes (too small for a .p12). Building unsigned."
+            rm -f "$CERT_PATH"
+            exit 0
+          fi
 
           KEYCHAIN_PATH="${RUNNER_TEMP}/tidyflow-signing.keychain-db"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" || true
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          if ! security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"; then
+            echo "::warning::Failed to import APPLE_CERTIFICATE as PKCS#12 (wrong password, corrupt data, or not a Mac Developer ID .p12). Building unsigned."
+            echo "::warning::Delete APPLE_CERTIFICATE / APPLE_CERTIFICATE_PASSWORD / KEYCHAIN_PASSWORD secrets unless you have a paid Apple Developer certificate."
+            rm -f "$CERT_PATH"
+            exit 0
+          fi
           security list-keychain -d user -s "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           rm -f "$CERT_PATH"
 
           IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -E 'Developer ID Application|Apple Distribution|Apple Development' | head -1 | sed -E 's/.*"(.+)".*/\1/')
           if [ -z "$IDENTITY" ]; then
-            echo "::error::No usable codesigning identity found in imported certificate."
+            echo "::warning::No usable Apple codesigning identity after import. Building unsigned."
             security find-identity -v -p codesigning "$KEYCHAIN_PATH" || true
-            exit 1
+            exit 0
           fi
 
           echo "Using signing identity: $IDENTITY"
@@ -75,6 +94,7 @@ jobs:
 
       - name: Prepare App Store Connect API key (optional notarization)
         id: notary
+        if: steps.apple_sign.outputs.signed == 'true'
         env:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -99,21 +119,21 @@ jobs:
             echo "Notarization via Apple ID enabled."
           else
             echo "notarize=none" >> "$GITHUB_OUTPUT"
-            echo "No notarization secrets; DMG will not be notarized."
+            echo "No notarization secrets; signed build without notarization."
           fi
 
       - name: Build universal DMG
         env:
           APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_ID: ${{ env.APPLE_ID }}
           APPLE_PASSWORD: ${{ env.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ env.APPLE_TEAM_ID }}
           APPLE_API_ISSUER: ${{ env.APPLE_API_ISSUER }}
           APPLE_API_KEY: ${{ env.APPLE_API_KEY }}
           APPLE_API_KEY_PATH: ${{ env.APPLE_API_KEY_PATH }}
-        run: npm run desktop:build:mac:universal
+        run: |
+          unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD || true
+          npm run desktop:build:mac:universal
 
       - name: Verify macOS signatures
         run: |
