@@ -1,0 +1,60 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TidyFlow",
+  "version": "0.1.0",
+  "identifier": "com.tidyflowapp.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "nsis"],
+    "category": "Business",
+    "shortDescription": "TidyFlow desktop for cleaning operations",
+    "longDescription": "Native desktop app for TidyFlow — the same secure workspace as the web, with desktop menus and notifications.",
+    "copyright": "TidyFlow",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "dmg": {
+        "appPosition": { "x": 180, "y": 190 },
+        "applicationFolderPosition": { "x": 480, "y": 190 },
+        "windowSize": { "width": 660, "height": 400 },
+        "windowPosition": { "x": 200, "y": 120 }
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "../installer-assets/nsis-header.bmp",
+        "sidebarImage": "../installer-assets/nsis-sidebar.bmp",
+        "startMenuFolder": "TidyFlow",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["tidyflow"]
+      }
+    }
+  }
+}
