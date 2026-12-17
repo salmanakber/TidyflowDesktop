@@ -1,7 +1,9 @@
 name: Desktop Windows Installer
 
 # Builds TidyFlow Windows NSIS (.exe) on a Windows runner.
-# Actions → this workflow → download artifact "TidyFlow-windows-setup"
+# Optional self-signed Authenticode signing via GitHub Secrets
+# (WINDOWS_CERTIFICATE + WINDOWS_CERTIFICATE_PASSWORD).
+# Self-signed ≠ SmartScreen trust — see SIGNING.md.
 
 on:
   workflow_dispatch:
@@ -30,8 +32,74 @@ jobs:
       - name: Install frontend deps
         run: npm ci
 
+      - name: Import Windows code-signing certificate
+        id: codesign
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Host "No WINDOWS_CERTIFICATE secret; building unsigned."
+            echo "signed=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            Write-Error "WINDOWS_CERTIFICATE is set but WINDOWS_CERTIFICATE_PASSWORD is missing."
+            exit 1
+          }
+
+          $pfx = Join-Path $env:RUNNER_TEMP "tidyflow-codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $pass = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $pass
+          Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+
+          $conf = "src-tauri/tauri.conf.json"
+          $json = Get-Content $conf -Raw | ConvertFrom-Json
+          if (-not $json.bundle.windows) {
+            $json.bundle | Add-Member -NotePropertyName windows -NotePropertyValue ([pscustomobject]@{}) -Force
+          }
+          $json.bundle.windows | Add-Member -NotePropertyName certificateThumbprint -NotePropertyValue $cert.Thumbprint -Force
+          $json.bundle.windows | Add-Member -NotePropertyName digestAlgorithm -NotePropertyValue "sha256" -Force
+          $json.bundle.windows | Add-Member -NotePropertyName timestampUrl -NotePropertyValue "http://timestamp.digicert.com" -Force
+          $json | ConvertTo-Json -Depth 40 | Set-Content $conf -Encoding UTF8
+
+          Write-Host "Signing enabled with thumbprint $($cert.Thumbprint)"
+          echo "signed=true" >> $env:GITHUB_OUTPUT
+          echo "thumbprint=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
+
       - name: Build NSIS installer
         run: npm run desktop:build:win
+
+      - name: Verify Authenticode signatures
+        if: steps.codesign.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { throw "signtool.exe not found" }
+
+          $appExe = Get-ChildItem "src-tauri/target/release" -Filter "TidyFlow.exe" -File -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          $setupExe = Get-ChildItem "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" -File |
+            Select-Object -First 1
+
+          if (-not $setupExe) { throw "NSIS setup exe not found" }
+
+          Write-Host "Verifying $($setupExe.FullName)"
+          & $signtool verify /pa /v $setupExe.FullName
+          if ($LASTEXITCODE -ne 0) { throw "NSIS installer signature verification failed" }
+
+          if ($appExe) {
+            Write-Host "Verifying $($appExe.FullName)"
+            & $signtool verify /pa /v $appExe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "App executable signature verification failed" }
+          } else {
+            Write-Warning "TidyFlow.exe not found next to release binary; installer verified only."
+          }
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4

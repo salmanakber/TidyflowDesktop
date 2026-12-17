@@ -1,6 +1,8 @@
 # TidyFlow Desktop
 
-Native Mac/Windows wrapper for [app.tidyflowapp.com](https://app.tidyflowapp.com).
+Native Mac/Windows wrapper for [app.tidyflowapp.com](https://app.tidyflowapp.com) by **Hindara Labs**.
+
+Bundle ID: `com.hindaralabs.tidyflow`
 
 The installed app loads the **live** site — not localhost.
 
@@ -15,10 +17,19 @@ The installed app loads the **live** site — not localhost.
 npm ci
 npm run desktop:build:win
 ```
-Output: `src-tauri/target/release/bundle/nsis/*.exe`
 
-### Mac DMG (on macOS)
+## Build macOS DMG
+
+### GitHub Actions
+1. Actions → **Desktop macOS Installer** → Run workflow
+2. Download artifact `TidyFlow-macos-dmg`
+
+### Local (on macOS)
 ```bash
 npm ci
-npm run desktop:build:mac
+npm run desktop:build:mac:universal
 ```
+
+## Code signing
+
+See [SIGNING.md](./SIGNING.md). Self-signed Windows signing does **not** remove SmartScreen warnings. macOS Gatekeeper trust requires a paid Apple Developer ID + notarization.

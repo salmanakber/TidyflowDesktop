@@ -29,11 +29,16 @@ Installers are built on a Mac (DMG) and a Windows PC (EXE), then you upload the 
 cd desktop
 npm install
 npm run desktop:build:mac
+# Apple Silicon + Intel in one DMG:
+npm run desktop:build:mac:universal
 ```
 
 Output (typical):
 
-`desktop/src-tauri/target/release/bundle/dmg/TidyFlow_0.1.0_*.dmg`
+`desktop/src-tauri/target/release/bundle/dmg/TidyFlow_0.1.0_*.dmg`  
+(or under `target/universal-apple-darwin/release/bundle/dmg/` for universal builds)
+
+**GitHub Actions:** Actions → **Desktop macOS Installer** → download `TidyFlow-macos-dmg`.
 
 ### Windows EXE (Windows PC or GitHub Actions)
 
@@ -89,9 +94,13 @@ cp src-tauri/target/release/bundle/dmg/*.dmg desktop/dist-installers/
 
 ---
 
-## Signing (later, for “unknown developer” warnings)
+## Signing (Hindara Labs)
 
-- **macOS:** Apple Developer ID + notarization  
-- **Windows:** Authenticode certificate  
+Publisher identity and signing are documented in **[SIGNING.md](./SIGNING.md)**.
 
-Unsigned builds still work; users may need to right-click → Open (Mac) or click More info → Run anyway (Windows).
+Summary:
+
+- **Windows:** free self-signed Authenticode (`CN=Hindara Labs`) via GitHub Secrets — signs the app/NSIS installer and verifies with SignTool. **Does not remove SmartScreen warnings.**
+- **macOS:** bundle ID `com.hindaralabs.tidyflow` + Hindara Labs metadata always. Developer ID signing + notarization only when Apple secrets are set (paid Apple Developer Program). **Free/ad-hoc builds do not get Gatekeeper trust.**
+
+Unsigned or self-signed builds still work; users may need right-click → Open (Mac) or More info → Run anyway (Windows).

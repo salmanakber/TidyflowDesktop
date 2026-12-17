@@ -12,6 +12,7 @@
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
     "desktop:build:mac": "tauri build --bundles dmg",
+    "desktop:build:mac:universal": "tauri build --target universal-apple-darwin --bundles dmg",
     "desktop:build:win": "tauri build --bundles nsis"
   },
   "dependencies": {

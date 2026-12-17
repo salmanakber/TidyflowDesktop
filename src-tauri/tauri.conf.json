@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TidyFlow",
   "version": "0.1.0",
-  "identifier": "com.tidyflowapp.desktop",
+  "identifier": "com.hindaralabs.tidyflow",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -20,9 +20,9 @@
     "active": true,
     "targets": ["dmg", "nsis"],
     "category": "Business",
-    "shortDescription": "TidyFlow desktop for cleaning operations",
-    "longDescription": "Native desktop app for TidyFlow — the same secure workspace as the web, with desktop menus and notifications.",
-    "copyright": "TidyFlow",
+    "shortDescription": "TidyFlow desktop for cleaning operations by Hindara Labs",
+    "longDescription": "Native desktop app for TidyFlow — cleaning company management software by Hindara Labs. The same secure workspace as the web, with desktop menus and notifications.",
+    "copyright": "Copyright © Hindara Labs. All rights reserved.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -32,6 +32,8 @@
     ],
     "macOS": {
       "minimumSystemVersion": "10.15",
+      "hardenedRuntime": true,
+      "entitlements": "Entitlements.plist",
       "dmg": {
         "appPosition": { "x": 180, "y": 190 },
         "applicationFolderPosition": { "x": 480, "y": 190 },
@@ -40,6 +42,8 @@
       }
     },
     "windows": {
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com",
       "nsis": {
         "installMode": "currentUser",
         "installerIcon": "icons/icon.ico",

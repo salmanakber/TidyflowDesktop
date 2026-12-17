@@ -15,7 +15,18 @@ dist-installers
 *.local
 src-tauri/target
 
+# Local code-signing material (never commit)
+signing-local/
+*.pfx
+*.p12
+*.cer
+*.pem
+*.key
+*.p8
+*.pfx.b64
+
 # Editor directories and files
+
 .vscode/*
 !.vscode/extensions.json
 .idea

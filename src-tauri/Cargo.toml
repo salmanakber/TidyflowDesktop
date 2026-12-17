@@ -2,7 +2,7 @@
 name = "tidyflow-desktop"
 version = "0.1.0"
 description = "TidyFlow native desktop wrapper (macOS / Windows)"
-authors = ["TidyFlow"]
+authors = ["Hindara Labs"]
 edition = "2021"
 
 [lib]
